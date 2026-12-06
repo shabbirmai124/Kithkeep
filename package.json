@@ -1,0 +1,12 @@
+{
+  "name": "kithkeep",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "A local-first encrypted legacy vault prototype",
+  "scripts": {
+    "dev": "node --env-file-if-exists=.env server.mjs",
+    "test": "node --test",
+    "check": "node --check app.js && node --check crypto.js && node --check server.mjs"
+  }
+}
