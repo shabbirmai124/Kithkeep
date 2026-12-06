@@ -1,4 +1,6 @@
 import { createVaultKeys, unlockVault, encryptBytes, decryptBytes, encryptText, decryptText, splitVaultKeyForGuardians, combineShares, importRawKey, wrapRawVaultKey, bytesToBase64, base64ToBytes } from './crypto.js';
+import { renderSafetyPage } from './safety.js';
+import { installIdleLock } from './session-lock.js';
 
 const DB_NAME = 'kithkeep-local-vault';
 const STORE = 'encrypted-items';
@@ -30,6 +32,8 @@ async function refreshItems() {
   $('#nav-file-count').textContent = String(memoryItems.length);
 }
 function getUsage() { return memoryItems.reduce((total, item) => total + item.size, 0); }
+function storeDescriptor() { localStorage.setItem(SETTINGS_KEY, JSON.stringify(descriptor)); }
+function markBackupStale() { if (descriptor?.backupAt) { delete descriptor.backupAt; storeDescriptor(); } }
 function checkinState() {
   const deadline = new Date(descriptor.checkInAt).getTime() + descriptor.heartbeatDays * 86400000;
   const days = Math.ceil((deadline - Date.now()) / 86400000);
@@ -40,6 +44,8 @@ function validateDescriptor(value) {
   if (!value || value.version !== 1 || !isHex(value.salt, 32) || !isHex(value.wrappingIv, 24) || !isHex(value.wrappedKey, 96) || value.iterations !== 600_000 || ![7, 14, 30, 60, 90, 180].includes(value.heartbeatDays) || !Number.isFinite(Date.parse(value.checkInAt))) throw new Error('This backup has an invalid or unsupported vault descriptor.');
   if (value.accountSub !== undefined && typeof value.accountSub !== 'string') throw new Error('This backup has invalid account binding data.');
   if (value.guardians && (!isHex(value.guardians.iv, 24) || typeof value.guardians.ciphertext !== 'string' || !/^[0-9a-f]+$/i.test(value.guardians.ciphertext) || value.guardians.ciphertext.length < 32)) throw new Error('This backup has invalid guardian recovery data.');
+  if (value.autoLockMinutes !== undefined && ![5, 10, 15, 30].includes(value.autoLockMinutes)) throw new Error('This backup has an invalid auto-lock setting.');
+  for (const date of [value.backupAt, value.recoveryTestAt]) if (date !== undefined && !Number.isFinite(Date.parse(date))) throw new Error('This backup has an invalid safety-check date.');
   return value;
 }
 function showSetup() {
@@ -74,7 +80,7 @@ function overviewHtml() {
   const checkin = checkinState(); const usage = getUsage(); const next = new Date(checkin.deadline);
   const activity = memoryItems.slice(0, 3).map((item) => `<div class="activity-row"><div class="activity-icon">▤</div><div><strong>${escapeHtml(item.name)}</strong><small>Added to your private vault</small></div><span class="activity-time">${formatDate(item.createdAt)}</span></div>`).join('');
   const guardianWord = guardians.length === 1 ? 'guardian' : 'guardians';
-  return `${header('A thoughtful plan starts here.', 'YOUR PRIVATE LEGACY SPACE', 'A calm, secure place for the details your people may need.', '<button class="btn btn-primary" data-action="add-file">＋ Add to vault</button>')}
+  return `${header('A thoughtful plan starts here.', 'YOUR PRIVATE LEGACY SPACE', 'A calm, secure place for the details your people may need.', '<div class="heading-actions"><button class="btn btn-secondary" data-view="safety">Safety checkup</button><button class="btn btn-primary" data-action="add-file">＋ Add to vault</button></div>')}
   <section class="hero-card"><div class="hero-copy"><div class="eyebrow">A NOTE TO YOUR FUTURE SELF</div><h2>Your people are worth<br>planning for.</h2><p>Keep the important things together, and make a simple plan for who can reach them when the time is right.</p><button class="btn btn-primary" data-view="guardians">Set up your guardians <span>→</span></button></div><div class="hero-symbol">✳</div></section>
   <div class="stats-grid"><article class="stat-card"><div class="stat-top"><span>Items kept safe</span><span>↗</span></div><div class="stat-value">${memoryItems.length} <span style="font-size:13px;font-weight:500;color:#8b958d">${memoryItems.length === 1 ? 'item' : 'items'}</span></div><div class="stat-foot">Encrypted before saving on this device</div></article><article class="stat-card"><div class="stat-top"><span>People in your circle</span><span>♧</span></div><div class="stat-value">${guardians.length} <span style="font-size:13px;font-weight:500;color:#8b958d">${guardianWord}</span></div><div class="stat-foot">${guardians.length >= 2 ? 'Recovery shares are ready to download' : 'Add trusted people to begin recovery setup'}</div></article><article class="stat-card"><div class="stat-top"><span>Your next check-in</span><span>◷</span></div><div class="stat-value">${checkin.days}<span style="font-size:13px;font-weight:500;color:#8b958d"> days</span></div><div class="stat-foot">${formatDate(next)} · ${descriptor.heartbeatDays}-day reminder interval</div></article></div>
   <div class="lower-grid"><section class="panel"><div class="panel-head"><h3>Recently added</h3><button data-view="vault">View your vault →</button></div>${activity || emptyState('▤', 'Your vault is ready for its first item', 'Add a document or file that would help the people you love.', 'Add your first item', 'vault')}</section><section class="checkin-card"><div class="checkin-title">A regular hello keeps your plan current.</div><p>Check in when it suits you. This local version shows your reminder date; it does not send alerts or release anything automatically.</p><div class="checkin-progress"><span style="width:${checkin.percent}%"></span></div><div class="checkin-meta"><span>Last check-in: ${formatDate(descriptor.checkInAt)}</span><span>${checkin.days} days left</span></div><div class="checkin-buttons"><button class="btn btn-secondary" data-action="checkin">✓ &nbsp;I’m here — reset my reminder</button><button class="btn btn-quiet" data-action="configure-interval">Adjust reminder</button></div></section></div>`;
@@ -97,10 +103,10 @@ function recoveryHtml() {
   return `${header('A careful way back in.', 'GUARDIAN RECOVERY', 'Bring together two distinct guardian shares to unlock an encrypted backup.', '')}<div class="notice"><strong>Before you begin:</strong> To recover on a different device, first restore your encrypted backup file using the left menu. Shares and backups should be stored separately.</div><section class="panel recovery-card"><h2>Reconstruct vault access</h2><p>Enter two guardian share files or paste their contents. The shares are combined only in this browser and are never uploaded.</p><label class="field-label" for="share-one">Guardian share one</label><textarea class="textarea" id="share-one" placeholder="Paste the contents of the first .txt share file"></textarea><label class="field-label" for="share-two">Guardian share two</label><textarea class="textarea" id="share-two" placeholder="Paste the contents of the second .txt share file"></textarea><label class="field-label">Or select share files</label><input class="input" id="share-files" type="file" accept=".txt,text/plain" multiple><div class="field-help">Select exactly two different share files. File contents remain on your device.</div><div id="recovery-result" class="field-help" role="status" style="margin-top:14px"></div><div class="guardian-actions"><button class="btn btn-primary" data-action="recover">Reconstruct and unlock</button><button class="btn btn-secondary" data-action="test-recovery">Test these shares</button></div></section><div class="section-title">If you have forgotten your passphrase</div><div class="notice notice-blue">On this device, use the passphrase to unlock your vault. On another device, restore your encrypted backup first, then use two guardian shares here. This prototype does not offer account recovery or email support.</div>`;
 }
 function render() {
-  const title = { overview: 'Overview', vault: 'My vault', guardians: 'Guardians', recovery: 'Recovery' }[currentView] || 'Overview';
+  const title = { overview: 'Overview', vault: 'My vault', guardians: 'Guardians', recovery: 'Recovery', safety: 'Safety checkup' }[currentView] || 'Overview';
   $('#crumb-current').textContent = title;
   document.querySelectorAll('.nav-item[data-view]').forEach((button) => button.classList.toggle('active', button.dataset.view === currentView));
-  $('#content').innerHTML = currentView === 'vault' ? vaultHtml() : currentView === 'guardians' ? guardiansHtml() : currentView === 'recovery' ? recoveryHtml() : overviewHtml();
+  $('#content').innerHTML = currentView === 'vault' ? vaultHtml() : currentView === 'guardians' ? guardiansHtml() : currentView === 'recovery' ? recoveryHtml() : currentView === 'safety' ? renderSafetyPage(descriptor, guardians.length) : overviewHtml();
 }
 function go(view) { currentView = view; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
 function showModal(title, description, inner, submitLabel, submitAction) {
@@ -127,6 +133,7 @@ async function addFiles(files) {
       const category = file.type.startsWith('image/') ? 'Image' : file.type.startsWith('application/pdf') ? 'PDF' : 'File';
       const metadata = await encryptText(JSON.stringify({ name: file.name, size: file.size, mime: file.type || 'application/octet-stream', kind: 'file', category, createdAt: new Date().toISOString() }), vaultKey);
       await dbPut({ id: crypto.randomUUID(), iv: encrypted.iv, ciphertext: encrypted.ciphertext, metadata });
+      markBackupStale();
       total += file.size;
     }
     await refreshItems(); render(); toast('Your files were encrypted and saved in this browser.');
@@ -149,6 +156,7 @@ async function saveNote() {
     const encrypted = await encryptBytes(bytes, vaultKey);
     const metadata = await encryptText(JSON.stringify({ name, size, mime: 'text/plain', kind: 'note', category: 'Personal note', createdAt: new Date().toISOString() }), vaultKey);
     await dbPut({ id: crypto.randomUUID(), iv: encrypted.iv, ciphertext: encrypted.ciphertext, metadata });
+    markBackupStale();
     await refreshItems(); closeModal(); render(); toast('Your note was encrypted and saved in this browser.');
   } catch (error) { toast(error.message || 'Could not save your note.', 'error'); }
 }
@@ -165,7 +173,7 @@ async function createGuardians() {
     const next = names.map((name, index) => ({ name, email: emails[index], share: shares[index] }));
     const sealed = await encryptText(JSON.stringify(next), vaultKey);
     const stored = JSON.parse(localStorage.getItem(SETTINGS_KEY)); stored.guardians = sealed; localStorage.setItem(SETTINGS_KEY, JSON.stringify(stored));
-    descriptor = stored; guardians = next; closeModal(); render();
+    descriptor = stored; delete descriptor.recoveryTestAt; markBackupStale(); guardians = next; closeModal(); render();
     toast('Shares are ready. Download each one below, then give each person only their own file.');
   } catch (error) { toast(error.message || 'Could not create recovery shares.', 'error'); }
 }
@@ -177,8 +185,9 @@ function configureIntervalModal() {
 }
 async function exportBackup() {
   try {
+    descriptor.backupAt = new Date().toISOString(); storeDescriptor();
     const all = await dbAll(); const backup = { product: 'Kithkeep local vault', version: 1, exportedAt: new Date().toISOString(), descriptor, encryptedItems: all.map((item) => ({ ...item, ciphertext: bytesToBase64(item.ciphertext) })) };
-    downloadText(`kithkeep-backup-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(backup), 'application/json'); toast('Encrypted backup exported. Store it somewhere safe.');
+    downloadText(`kithkeep-backup-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(backup), 'application/json'); render(); toast('Encrypted backup exported. Store it somewhere safe.');
   } catch (error) { toast(error.message || 'Backup export failed.', 'error'); }
 }
 async function restoreBackup(file) {
@@ -207,14 +216,19 @@ async function readShares() {
   if (all.length !== 2) throw new Error('Enter or select exactly two guardian shares.');
   return all;
 }
+async function verifyRecoveredKey(key) {
+  let verified = 0;
+  for (const item of await dbAll()) { await decryptText(item.metadata, key); verified++; }
+  if (descriptor?.guardians) { await decryptText(descriptor.guardians, key); verified++; }
+  if (!verified) throw new Error('There is no encrypted vault data to verify these shares against yet. Set up guardians and save a note or file first.');
+}
 async function recover(testOnly) {
   const result = $('#recovery-result');
   try {
     const shares = await readShares(); const raw = combineShares(shares);
-    if (testOnly) { result.textContent = 'These shares are valid, distinct, and can reconstruct a vault key. Your files were not changed.'; result.style.color = '#54856a'; return; }
-    const key = await importRawKey(raw); const encrypted = await dbAll();
-    for (const item of encrypted) await decryptText(item.metadata, key);
-    if (descriptor?.guardians) await decryptText(descriptor.guardians, key);
+    const key = await importRawKey(raw);
+    await verifyRecoveredKey(key);
+    if (testOnly) { descriptor.recoveryTestAt = new Date().toISOString(); storeDescriptor(); if (result) { result.textContent = 'These shares reconstructed the key for this vault. The test changed no files.'; result.style.color = '#54856a'; } return; }
     vaultKey = key; recoveredRawKey = raw; guardians = descriptor?.guardians ? JSON.parse(await decryptText(descriptor.guardians, key)) : []; await refreshItems(); closeModal(); go('overview'); toast('Vault recovered. Set a new passphrase to keep access on this device.');
     showModal('Set a new vault passphrase', 'You recovered access with your guardian shares. Create a new passphrase so this vault can be unlocked normally again.', '<label class="field-label">New passphrase</label><input class="input" id="recovery-new-pass" type="password" minlength="12" required placeholder="At least 12 characters"><label class="field-label">Confirm new passphrase</label><input class="input" id="recovery-confirm-pass" type="password" minlength="12" required placeholder="Enter it once more"><p id="recovery-reset-error" class="field-help" role="alert"></p>', 'Save new passphrase', 'save-recovery-passphrase');
   } catch (error) { if (result) { result.textContent = error.message || 'Could not recover this vault.'; result.style.color = '#a44c3c'; } else toast(error.message || 'Recovery failed.', 'error'); }
@@ -228,7 +242,7 @@ const actions = {
   checkin,
   'download-share': async (el) => downloadGuardianShare(Number(el.dataset.id)),
   download: async (el) => downloadItem(el.dataset.id),
-  delete: async (el) => { const item = memoryItems.find((entry) => entry.id === el.dataset.id); if (item && confirm(`Remove “${item.name}” from this browser vault?`)) { await dbDelete(item.id); await refreshItems(); render(); toast('Item removed from this browser.'); } },
+  delete: async (el) => { const item = memoryItems.find((entry) => entry.id === el.dataset.id); if (item && confirm(`Remove “${item.name}” from this browser vault?`)) { await dbDelete(item.id); markBackupStale(); await refreshItems(); render(); toast('Item removed from this browser.'); } },
   recover: () => recover(false),
   'test-recovery': () => recover(true),
   'continue-local': () => { $('#modal-root').innerHTML = ''; showSetup(); },
@@ -239,13 +253,18 @@ const actions = {
     if (![7, 14, 30, 60, 90, 180].includes(days)) { toast('Choose one of the listed reminder intervals.', 'error'); return; }
     descriptor.heartbeatDays = days; localStorage.setItem(SETTINGS_KEY, JSON.stringify(descriptor)); closeModal(); render(); toast('Your reminder interval was updated.');
   },
+  'save-auto-lock': async () => {
+    const minutes = Number($('#auto-lock-setting').value);
+    if (![5, 10, 15, 30].includes(minutes)) { toast('Choose a listed auto-lock period.', 'error'); return; }
+    descriptor.autoLockMinutes = minutes; storeDescriptor(); render(); toast('Automatic screen lock updated.');
+  },
   'go-recovery': () => { $('#modal-root').innerHTML = ''; go('recovery'); },
   'restore-from-lock': () => $('#restore-input').click(),
   'save-recovery-passphrase': async () => {
     const password = $('#recovery-new-pass').value, error = $('#recovery-reset-error');
     if (password.length < 12) { error.textContent = 'Choose a passphrase with at least 12 characters.'; return; }
     if (password !== $('#recovery-confirm-pass').value) { error.textContent = 'Those passphrases do not match.'; return; }
-    try { const wrapping = await wrapRawVaultKey(password, recoveredRawKey); Object.assign(descriptor, wrapping); localStorage.setItem(SETTINGS_KEY, JSON.stringify(descriptor)); recoveredRawKey = null; closeModal(); toast('New passphrase saved.'); }
+    try { const wrapping = await wrapRawVaultKey(password, recoveredRawKey); Object.assign(descriptor, wrapping); markBackupStale(); storeDescriptor(); recoveredRawKey = null; closeModal(); toast('New passphrase saved.'); }
     catch (exception) { error.textContent = exception.message || 'Could not update your passphrase.'; }
   },
   'close-modal': closeModal,
@@ -301,4 +320,7 @@ document.addEventListener('submit', async (event) => {
 
 if (!globalThis.crypto?.subtle || !('indexedDB' in globalThis)) {
   $('#modal-root').innerHTML = '<div class="unlock-screen"><div class="unlock-card"><h1>Open Kithkeep securely</h1><p>This browser needs Web Crypto and IndexedDB. Please open the app on localhost or HTTPS using a current browser.</p></div></div>';
-} else initializeAuth();
+  } else {
+  initializeAuth();
+  installIdleLock({ isUnlocked: () => Boolean(vaultKey), lock, getTimeoutMs: () => (descriptor?.autoLockMinutes || 15) * 60_000 });
+}

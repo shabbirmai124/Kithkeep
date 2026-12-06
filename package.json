@@ -7,6 +7,6 @@
   "scripts": {
     "dev": "node --env-file-if-exists=.env server.mjs",
     "test": "node --test",
-    "check": "node --check app.js && node --check crypto.js && node --check server.mjs"
+    "check": "node --check app.js && node --check crypto.js && node --check safety.js && node --check session-lock.js && node --check server.mjs"
   }
 }

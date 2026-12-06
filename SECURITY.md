@@ -13,6 +13,8 @@ This prototype encrypts file bytes and identifying file metadata in the browser 
 - A weak or reused passphrase is vulnerable to offline guessing if an attacker obtains the wrapped key. Choose a long, unique passphrase.
 - Anyone holding two valid guardian shares can recover the vault key when they also have the matching encrypted backup. Shares must be delivered and stored separately.
 - The check-in is only a local reminder. It does not contact anyone or trigger release.
+- Inactivity auto-lock clears the app's active key reference after the selected idle period. It is a best-effort browser lock, not guaranteed memory erasure and not a substitute for locking the device.
+- The safety checkup is based on local timestamps and configuration. Its percentage is not an audit result or a guarantee that a recovery will succeed.
 - Optional Google Sign-In is implemented for local integration testing only. OAuth sessions live in server memory and disappear on restart. There is no durable user database, refresh-token storage, production deployment, or account-management workflow.
 - Google sign-in protects the application account only. It does not unwrap the vault key. Google account recovery cannot recover encrypted vault contents.
 - There is no cloud account storage, plan enforcement, payment, alerting, or automated release flow.

@@ -36,6 +36,8 @@ No account or network service is needed. Use a unique passphrase with at least 1
 - Three guardian shares using a 2-of-3 Shamir scheme. Guardian details and shares are encrypted under the vault key. Share files are only downloaded on the user's device; the user must deliver them separately.
 - Recovery from two shares, including passphrase reset after recovery.
 - Export and restore of a JSON backup containing the encrypted vault descriptor and encrypted file records.
+- A safety checkup that tracks whether guardians, a recent backup, a successful recovery rehearsal, and a current check-in are in place.
+- Inactivity auto-lock with 5, 10, 15, or 30 minute choices. The app drops its active key reference and decrypted in-memory item list when it locks.
 - Manual check-in reminder, mobile-responsive dashboard, vault management, and clear local-storage messaging.
 - Security headers and a restrictive Content Security Policy on the local development server.
 
@@ -73,7 +75,7 @@ flowchart LR
   B --> R
 ```
 
-The server in this repository is a static file server. It never receives vault data. The design is zero-knowledge with respect to a backend only because this prototype has no backend. That privacy property must be re-established and reviewed before introducing accounts, analytics, remote storage, billing, or support tooling.
+The local server serves the app assets and optional Google sign-in endpoints, but never receives vault data. The design is zero-knowledge with respect to vault contents because this prototype has no storage backend. That privacy property must be re-established and reviewed before introducing analytics, remote storage, billing, or support tooling.
 
 ## Project map
 
@@ -82,9 +84,12 @@ The server in this repository is a static file server. It never receives vault d
 | `index.html`, `styles.css` | Responsive app shell and visual system |
 | `app.js` | Views, local vault, guardian setup, backup and recovery flows |
 | `crypto.js` | Web Crypto primitives and 2-of-3 share implementation |
-| `server.mjs` | Loopback-only static server with security headers |
+| `safety.js` | Recovery readiness checklist and safety view |
+| `session-lock.js` | Inactivity timer that locks the in-memory vault session |
+| `server.mjs` | Loopback-only asset server and optional Google sign-in endpoints |
 | `.env.example` | Template for optional Google OAuth configuration |
 | `test/crypto.test.js` | Automated checks for wrapping, encryption, tampering, and shares |
+| `test/product.test.js` | Readiness-score and inactivity-lock checks |
 | `SECURITY.md` | Threat boundaries and responsible use |
 | `ROADMAP.md` | Steps from prototype to a reviewable paid product |
 
@@ -94,7 +99,7 @@ The most valuable next step is not more surface area; it is reducing the risk of
 
 1. **Get an independent cryptography review.** Replace or validate the in-repository Shamir implementation with a maintained, reviewed package or a narrowly scoped audited module. Add published test vectors, fuzz tests, and independent review before calling recovery production-safe.
 2. **Prove backup and recovery.** Add browser-driven tests for setup, lock/unlock, encrypted upload/download, restore on a fresh profile, threshold recovery, wrong shares, and passphrase reset. Test current Chrome, Edge, Firefox, Safari, and mobile browsers.
-3. **Add accounts without changing the trust model.** Design passwordless or passkey-based account access separately from vault-key recovery. Authenticate every API with server-verified sessions, rate limits, CSRF protections, audit events, and key rotation procedures. Never use a client-supplied user ID or plan flag as authorization.
+3. **Make account access production-ready without changing the trust model.** The current Google sign-in is a local scaffold. Add durable revocable sessions, account lifecycle and deletion, rate limits, CSRF protections, audit events, and key rotation procedures. Keep account access separate from vault-key recovery, and never use a client-supplied user ID or plan flag as authorization.
 4. **Add remote encrypted storage.** Add object storage with short-lived presigned URLs, strict per-user ownership checks, content-length limits, quotas, deletion, and lifecycle policies. Encrypt before upload; keep object names and metadata non-identifying. Test upload failure, resume, deletion, and restore.
 5. **Build a safe heartbeat state machine.** Add configurable check-in intervals, multiple escalating reminders, a generous grace period, cancellation, and idempotent scheduled jobs. Require multiple confirmations and human review before any release. A missed check-in alone must never be treated as proof of death or incapacity.
 6. **Add guardian verification and delivery.** Verify contact channels, let users revoke and rotate shares, notify guardians without sending vault keys, and provide a carefully tested recovery ceremony. Protect against forged release requests, compromised email, coercion, and stale shares.
@@ -118,6 +123,8 @@ This prototype has **no checkout, subscription enforcement, cloud storage, email
 - A passphrase cannot be reset by email. Recovery requires a compatible backup and enough guardian shares.
 - A production app should not ship unreviewed cryptographic code or make automatic inheritance decisions.
 - In-memory Google sessions are a local integration scaffold, not a production session system.
+- The safety score is a reminder checklist, not a security certification. Backup recency records when a backup export was generated; users still need to keep it and verify they can restore it.
+- Automatic lock is a best-effort app lock. It cannot clear operating-system caches or protect a compromised browser while the vault is open.
 
 ## License
 

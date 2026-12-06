@@ -10,8 +10,10 @@ This roadmap turns the prototype into a product in reviewable increments. Every 
 - [x] Encrypted backup export and restore
 - [x] Manual check-in and responsive dashboard
 - [x] Private encrypted notes, vault search/sorting, and configurable local reminder intervals
+- [x] Safety checkup for guardians, backup age, recovery rehearsal, and check-in status
+- [x] Configurable inactivity auto-lock with tested timeout behavior
 - [x] Optional Google OAuth scaffold with state, nonce, PKCE, token signature verification, and local session cookie
-- [x] Unit checks for key wrapping, encryption, tamper detection, and shares
+- [x] Unit checks for key wrapping, encryption, tamper detection, shares, safety scoring, and idle lock
 
 ## 1. Reliability and security evidence
 

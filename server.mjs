@@ -18,7 +18,7 @@ const oauthCookieName = 'kk_oauth_state';
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 const OAUTH_TTL_MS = 5 * 60 * 1000;
 const types = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml' };
-const publicFiles = new Set(['/','/index.html','/styles.css','/app.js','/crypto.js','/favicon.svg']);
+const publicFiles = new Set(['/','/index.html','/styles.css','/app.js','/crypto.js','/safety.js','/session-lock.js','/favicon.svg']);
 const oauthAttempts = new Map();
 const sessions = new Map();
 let jwksCache = { keys: [], expiresAt: 0 };

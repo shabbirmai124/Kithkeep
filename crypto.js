@@ -21,7 +21,7 @@ export async function createVaultKeys(password) {
   const wrapped = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: wrappingIv }, kek, raw);
   const key = await crypto.subtle.importKey('raw', raw, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
   raw.fill(0);
-  return { key, descriptor: { version: 1, salt, wrappingIv: toHex(wrappingIv), wrappedKey: toHex(wrapped), iterations: PBKDF2_ITERATIONS, createdAt: new Date().toISOString(), heartbeatDays: 30, checkInAt: new Date().toISOString() } };
+  return { key, descriptor: { version: 1, salt, wrappingIv: toHex(wrappingIv), wrappedKey: toHex(wrapped), iterations: PBKDF2_ITERATIONS, createdAt: new Date().toISOString(), heartbeatDays: 30, checkInAt: new Date().toISOString(), autoLockMinutes: 15 } };
 }
 export async function unlockVault(password, descriptor) {
   if (!descriptor || descriptor.version !== 1 || descriptor.iterations !== PBKDF2_ITERATIONS) throw new Error('This vault backup uses an unsupported format.');
