@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 240" width="880" height="240">
+  <rect x="1" y="1" width="878" height="238" rx="16" fill="#f7f8f5" stroke="#dce3da"/>
+  <text x="32" y="40" font-family="system-ui, -apple-system, sans-serif" font-size="16" font-weight="700" fill="#202e25">Kithkeep Zero-Knowledge Client Encryption Architecture</text>
+  <text x="32" y="60" font-family="system-ui, -apple-system, sans-serif" font-size="12" fill="#5c6860">All cryptographic derivation, encryption, and recovery happen locally in Web Crypto.</text>
+
+  <g transform="translate(32,82)">
+    <rect width="176" height="122" rx="12" fill="#ffffff" stroke="#d5dfd3"/>
+    <text x="18" y="32" font-family="system-ui, sans-serif" font-size="13" font-weight="700" fill="#236c57">1. Passphrase</text>
+    <text x="18" y="54" font-family="system-ui, sans-serif" font-size="11" fill="#46544b">PBKDF2-HMAC-SHA-256</text>
+    <text x="18" y="74" font-family="system-ui, sans-serif" font-size="11" fill="#5c6860">600,000 iterations</text>
+    <text x="18" y="94" font-family="system-ui, sans-serif" font-size="11" fill="#5c6860">128-bit random salt</text>
+  </g>
+  <path d="M214 143 H246" stroke="#236c57" stroke-width="2" stroke-linecap="round"/>
+  <polygon points="246,138 254,143 246,148" fill="#236c57"/>
+
+  <g transform="translate(256,82)">
+    <rect width="176" height="122" rx="12" fill="#eaf2e8" stroke="#c8dcc6"/>
+    <text x="18" y="32" font-family="system-ui, sans-serif" font-size="13" font-weight="700" fill="#194c40">2. Vault Key</text>
+    <text x="18" y="54" font-family="system-ui, sans-serif" font-size="11" fill="#2f493b">Random 256-bit AES key</text>
+    <text x="18" y="74" font-family="system-ui, sans-serif" font-size="11" fill="#466052">Wrapped with AES-GCM</text>
+    <text x="18" y="94" font-family="system-ui, sans-serif" font-size="11" fill="#466052">Re-wrappable on rotation</text>
+  </g>
+  <path d="M438 143 H470" stroke="#236c57" stroke-width="2" stroke-linecap="round"/>
+  <polygon points="470,138 478,143 470,148" fill="#236c57"/>
+
+  <g transform="translate(480,82)">
+    <rect width="176" height="122" rx="12" fill="#ffffff" stroke="#d5dfd3"/>
+    <text x="18" y="32" font-family="system-ui, sans-serif" font-size="13" font-weight="700" fill="#236c57">3. Encrypted Store</text>
+    <text x="18" y="54" font-family="system-ui, sans-serif" font-size="11" fill="#46544b">AES-256-GCM + 96-bit IV</text>
+    <text x="18" y="74" font-family="system-ui, sans-serif" font-size="11" fill="#5c6860">Files, notes &amp; metadata</text>
+    <text x="18" y="94" font-family="system-ui, sans-serif" font-size="11" fill="#5c6860">IndexedDB &amp; JSON backup</text>
+  </g>
+  <path d="M662 143 H694" stroke="#236c57" stroke-width="2" stroke-linecap="round"/>
+  <polygon points="694,138 702,143 694,148" fill="#236c57"/>
+
+  <g transform="translate(704,82)">
+    <rect width="144" height="122" rx="12" fill="#f4f2eb" stroke="#e2dccb"/>
+    <text x="16" y="32" font-family="system-ui, sans-serif" font-size="13" font-weight="700" fill="#4b432e">4. 2-of-3 Split</text>
+    <text x="16" y="54" font-family="system-ui, sans-serif" font-size="11" fill="#5e5742">Shamir GF(2⁸)</text>
+    <text x="16" y="74" font-family="system-ui, sans-serif" font-size="11" fill="#6b644e">3 guardian files</text>
+    <text x="16" y="94" font-family="system-ui, sans-serif" font-size="11" fill="#6b644e">Any 2 recover</text>
+  </g>
+</svg>

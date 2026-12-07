@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildSafetyChecklist, renderSafetyPage } from '../safety.js';
 import { isIdleExpired, installIdleLock } from '../session-lock.js';
+import { LEGACY_TEMPLATES, summarizeWishes, appendAuditEntry, renderLegacyPlanPage, renderFieldGuideHtml, renderShamirDiagramSvg } from '../legacy.js';
+import { evaluatePassphraseStrength, summarizeStorageByCategory, inspectBackupSummary, SAMPLE_LEGACY_PACK } from '../vault-insights.js';
 
 const baseVault = {
   heartbeatDays: 30,
@@ -50,4 +52,45 @@ test('safety screen offers actions without making an automatic-release promise',
   assert.match(html, /data-action="checkin"/);
   assert.match(html, /id="auto-lock-setting"/);
   assert.match(html, /never releases access because of a missed check-in/);
+  assert.match(html, /data-action="open-change-passphrase"/);
+  assert.match(html, /data-action="verify-integrity"/);
+});
+
+test('legacy plan tracks wishes, audit log bounds, templates, and visual assets', () => {
+  assert.equal(LEGACY_TEMPLATES.length, 5);
+  const summary = summarizeWishes([{ id: 'will-location', done: true, note: 'Top desk drawer' }]);
+  assert.equal(summary.completed, 1);
+  assert.equal(summary.total, 6);
+  let entries = [];
+  for (let i = 0; i < 45; i++) entries = appendAuditEntry(entries, `Action ${i}`, 'Detail');
+  assert.equal(entries.length, 40);
+  const pageHtml = renderLegacyPlanPage({ wishes: summary.items, contacts: [{ name: 'Alex', role: 'Executor' }], ownerName: 'Maya', vaultId: 'KK-1234-ABCD' });
+  assert.match(pageHtml, /Top desk drawer/);
+  assert.match(pageHtml, /Alex/);
+  assert.match(renderFieldGuideHtml(), /\/src\/assets\/images\//);
+  assert.match(renderShamirDiagramSvg(), /<svg/);
+});
+
+test('vault insights evaluate passphrase strength, storage summary, and backup inspection', () => {
+  assert.equal(evaluatePassphraseStrength('short').score, 1);
+  assert.equal(evaluatePassphraseStrength('Four Random Correct Horses 2026!').score, 4);
+  const storage = summarizeStorageByCategory([
+    { category: 'PDF', size: 2048 },
+    { category: 'PDF', size: 1024 },
+    { category: 'Personal note', size: 512 },
+  ]);
+  assert.equal(storage.totalBytes, 3584);
+  assert.equal(storage.categories[0].category, 'PDF');
+  assert.equal(storage.categories[0].count, 2);
+  const inspected = inspectBackupSummary({
+    product: 'Kithkeep local vault',
+    version: 1,
+    exportedAt: '2026-12-06T00:00:00.000Z',
+    descriptor: { salt: 'abcdef1234567890abcdef1234567890', heartbeatDays: 30, guardians: { iv: '0', ciphertext: '1' } },
+    encryptedItems: [{ id: '1' }, { id: '2' }],
+  });
+  assert.equal(inspected.itemCount, 2);
+  assert.equal(inspected.hasGuardians, true);
+  assert.equal(inspected.saltPrefix, 'KK-ABCD-EF12');
+  assert.equal(SAMPLE_LEGACY_PACK.notes.length, 2);
 });

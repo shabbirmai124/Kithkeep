@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-const { createVaultKeys, unlockVault, wrapRawVaultKey, encryptBytes, decryptBytes, splitSecret, combineShares, splitVaultKeyForGuardians, importRawKey } = await import('../crypto.js');
+const { createVaultKeys, unlockVault, wrapRawVaultKey, rewrapVaultKeyWithCurrentPassword, vaultIdentifier, encryptBytes, decryptBytes, splitSecret, combineShares, splitVaultKeyForGuardians, importRawKey } = await import('../crypto.js');
 
 test('vault key is wrapped by the passphrase and can be rewrapped', async () => {
   const { key, descriptor } = await createVaultKeys('this is a strong test passphrase');
@@ -13,6 +13,21 @@ test('vault key is wrapped by the passphrase and can be rewrapped', async () => 
   const recoveredHex = combineShares([shares[0], shares[2]]);
   const wrapping = await wrapRawVaultKey('a newly chosen passphrase', recoveredHex);
   assert.equal(new TextDecoder().decode(await decryptBytes(encrypted.ciphertext, encrypted.iv, await unlockVault('a newly chosen passphrase', { ...descriptor, ...wrapping }))), 'private family note');
+});
+
+test('passphrase rotation preserves encrypted data and guardian shares while invalidating old passphrase', async () => {
+  const { key, descriptor } = await createVaultKeys('initial strong passphrase');
+  const encrypted = await encryptBytes(new TextEncoder().encode('keepsake'), key);
+  const shares = await splitVaultKeyForGuardians('initial strong passphrase', descriptor);
+  await assert.rejects(rewrapVaultKeyWithCurrentPassword('wrong passphrase', 'brand new strong passphrase', descriptor));
+  const rotated = await rewrapVaultKeyWithCurrentPassword('initial strong passphrase', 'brand new strong passphrase', descriptor);
+  const nextDescriptor = { ...descriptor, ...rotated };
+  await assert.rejects(unlockVault('initial strong passphrase', nextDescriptor));
+  const nextKey = await unlockVault('brand new strong passphrase', nextDescriptor);
+  assert.equal(new TextDecoder().decode(await decryptBytes(encrypted.ciphertext, encrypted.iv, nextKey)), 'keepsake');
+  const recoveredKey = await importRawKey(combineShares([shares[0], shares[1]]));
+  assert.equal(new TextDecoder().decode(await decryptBytes(encrypted.ciphertext, encrypted.iv, recoveredKey)), 'keepsake');
+  assert.match(vaultIdentifier(nextDescriptor), /^KK-[0-9A-F]{4}-[0-9A-F]{4}$/);
 });
 
 test('AES-GCM detects modified ciphertext', async () => {

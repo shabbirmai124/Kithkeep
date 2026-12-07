@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { createHash, createPublicKey, randomBytes, timingSafeEqual, verify as verifySignature } from 'node:crypto';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
-const port = Number(process.env.PORT || 3001);
+const port = Number(process.env.PORT || 3000);
 const googleClientId = process.env.GOOGLE_CLIENT_ID || '';
 const googleClientSecret = process.env.GOOGLE_CLIENT_SECRET || '';
 const googleEnabled = Boolean(googleClientId && googleClientSecret);
@@ -17,8 +17,9 @@ const sessionCookieName = isSecure ? '__Host-kk_session' : 'kk_session';
 const oauthCookieName = 'kk_oauth_state';
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 const OAUTH_TTL_MS = 5 * 60 * 1000;
-const types = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml' };
-const publicFiles = new Set(['/','/index.html','/styles.css','/app.js','/crypto.js','/safety.js','/session-lock.js','/favicon.svg']);
+const types = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp' };
+const publicFiles = new Set(['/', '/index.html', '/styles.css', '/app.js', '/crypto.js', '/safety.js', '/legacy.js', '/vault-insights.js', '/session-lock.js', '/favicon.svg']);
+const imageRoot = normalize(join(root, 'src', 'assets', 'images'));
 const oauthAttempts = new Map();
 const sessions = new Map();
 let jwksCache = { keys: [], expiresAt: 0 };
@@ -37,7 +38,7 @@ function replyJson(res, status, body) {
   res.end(JSON.stringify(body));
 }
 function replyHtml(res, status, heading, message) {
-  res.writeHead(status, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'" });
+  res.writeHead(status, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'" });
   res.end(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Kithkeep sign-in</title><body style="font:16px system-ui;background:#f7f8f5;color:#26352b;max-width:40rem;margin:12vh auto;padding:2rem"><h1>${heading}</h1><p>${message}</p><p><a href="/">Return to Kithkeep</a></p></body></html>`);
 }
 function appendCookie(res, value) {
@@ -94,7 +95,8 @@ async function verifyGoogleIdToken(token, expectedNonce) {
   return { sub: claims.sub, email: claims.email, name: typeof claims.name === 'string' ? claims.name.slice(0, 120) : claims.email, picture: typeof claims.picture === 'string' ? claims.picture.slice(0, 2048) : null };
 }
 function requestOrigin(req) {
-  const protocol = isSecure ? 'https:' : 'http:';
+  const forwardedProto = req.headers['x-forwarded-proto'];
+  const protocol = typeof forwardedProto === 'string' && forwardedProto ? `${forwardedProto.split(',')[0].trim()}:` : (isSecure ? 'https:' : 'http:');
   return `${protocol}//${req.headers.host || ''}`;
 }
 async function handleGoogleStart(req, res) {
@@ -144,16 +146,23 @@ async function handleRequest(req, res) {
     appendCookie(res, expiredCookie(sessionCookieName, 'Strict')); replyJson(res, 200, { signedOut: true }); return;
   }
   if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405, { Allow: 'GET, HEAD, POST' }).end('Method not allowed'); return; }
-  if (!publicFiles.has(url.pathname)) { res.writeHead(404, { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }).end('Not found'); return; }
+  const isGeneratedImage = url.pathname.startsWith('/src/assets/images/') && !url.pathname.includes('..');
+  if (!publicFiles.has(url.pathname) && !isGeneratedImage) { res.writeHead(404, { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }).end('Not found'); return; }
   const requested = url.pathname === '/' ? '/index.html' : url.pathname;
   const target = normalize(join(root, requested));
-  if (!target.startsWith(root)) { res.writeHead(403).end('Forbidden'); return; }
+  if (!target.startsWith(root) || (isGeneratedImage && !target.startsWith(imageRoot))) { res.writeHead(403).end('Forbidden'); return; }
   try {
     if (!(await stat(target)).isFile()) throw new Error('not a file');
     const body = await readFile(target);
-    res.writeHead(200, { 'Content-Type': types[extname(target)] ?? 'application/octet-stream', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY', 'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'", 'Cache-Control': 'no-store' });
+    res.writeHead(200, {
+      'Content-Type': types[extname(target)] ?? 'application/octet-stream',
+      'X-Content-Type-Options': 'nosniff',
+      'Referrer-Policy': 'no-referrer',
+      'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; frame-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'",
+      'Cache-Control': isGeneratedImage ? 'public, max-age=3600' : 'no-store',
+    });
     if (req.method === 'HEAD') res.end(); else res.end(body);
   } catch { res.writeHead(404, { 'X-Content-Type-Options': 'nosniff' }).end('Not found'); }
 }
 const server = createServer((req, res) => { handleRequest(req, res).catch((error) => { console.error('Request failed:', error.message); if (!res.headersSent) replyJson(res, 500, { error: 'The request could not be completed.' }); else res.destroy(); }); });
-server.listen(port, '127.0.0.1', () => console.log(`Kithkeep is ready at http://localhost:${port}${googleEnabled ? ' · Google Sign-In configured' : ' · local demo mode'}`));
+server.listen(port, '0.0.0.0', () => console.log(`Kithkeep is ready at http://0.0.0.0:${port}${googleEnabled ? ' · Google Sign-In configured' : ' · local demo mode'}`));

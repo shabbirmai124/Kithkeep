@@ -6,7 +6,10 @@
   "description": "A local-first encrypted legacy vault prototype",
   "scripts": {
     "dev": "node --env-file-if-exists=.env server.mjs",
+    "start": "node --env-file-if-exists=.env server.mjs",
+    "build": "npm run check",
+    "lint": "npm run check",
     "test": "node --test",
-    "check": "node --check app.js && node --check crypto.js && node --check safety.js && node --check session-lock.js && node --check server.mjs"
+    "check": "node --check app.js && node --check crypto.js && node --check legacy.js && node --check safety.js && node --check session-lock.js && node --check vault-insights.js && node --check server.mjs"
   }
 }

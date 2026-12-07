@@ -40,6 +40,24 @@ export async function wrapRawVaultKey(password, rawHex) {
   raw.fill(0);
   return { salt, wrappingIv: toHex(wrappingIv), wrappedKey: toHex(wrapped), iterations: PBKDF2_ITERATIONS };
 }
+export async function rewrapVaultKeyWithCurrentPassword(currentPassword, newPassword, descriptor) {
+  if (!descriptor || descriptor.version !== 1 || descriptor.iterations !== PBKDF2_ITERATIONS) throw new Error('This vault descriptor uses an unsupported format.');
+  const currentKek = await passwordKey(currentPassword, descriptor.salt);
+  const raw = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: fromHex(descriptor.wrappingIv) }, currentKek, fromHex(descriptor.wrappedKey)));
+  try {
+    const salt = randomHex(16);
+    const wrappingIv = crypto.getRandomValues(new Uint8Array(12));
+    const nextKek = await passwordKey(newPassword, salt);
+    const wrapped = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: wrappingIv }, nextKek, raw);
+    return { salt, wrappingIv: toHex(wrappingIv), wrappedKey: toHex(wrapped), iterations: PBKDF2_ITERATIONS };
+  } finally {
+    raw.fill(0);
+  }
+}
+export function vaultIdentifier(descriptor) {
+  const salt = typeof descriptor?.salt === 'string' ? descriptor.salt.toUpperCase() : '00000000';
+  return `KK-${salt.slice(0, 4)}-${salt.slice(4, 8)}`;
+}
 export async function encryptBytes(bytes, key) {
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const ciphertext = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, bytes);
