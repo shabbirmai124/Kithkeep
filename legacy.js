@@ -242,7 +242,7 @@ export function renderLegacyPlanPage({ wishes = [], contacts = [], ownerName = '
 
     <section class="editorial-split">
       <div class="editorial-media">
-        <img src="${ASSET_PATHS.legacy}" alt="Open linen heirloom journal with fountain pen on a sunlit wooden desk" referrerpolicy="no-referrer" onerror="this.style.display='none'">
+        <img src="${ASSET_PATHS.legacy}" alt="Open linen heirloom journal with fountain pen on a sunlit wooden desk" referrerpolicy="no-referrer">
         <div class="media-fallback">Heirloom Journal</div>
       </div>
       <div class="editorial-body">
@@ -286,27 +286,27 @@ export function renderFieldGuideHtml() {
   return `
     <div class="guide-grid">
       <article class="guide-card">
-        <div class="guide-thumb"><img src="${ASSET_PATHS.hero}" alt="Calm botanical study desk" referrerpolicy="no-referrer" onerror="this.style.display='none'"></div>
+        <div class="guide-thumb"><img src="${ASSET_PATHS.hero}" alt="Calm botanical study desk" referrerpolicy="no-referrer"></div>
         <div class="guide-copy"><strong>1. Calm Legacy Workspace</strong><small>Designed for clarity during difficult moments, keeping all files, notes, and plans organized in one quiet space.</small></div>
       </article>
       <article class="guide-card">
-        <div class="guide-thumb"><img src="${ASSET_PATHS.vault}" alt="Archival envelopes and sage linen binder" referrerpolicy="no-referrer" onerror="this.style.display='none'"></div>
+        <div class="guide-thumb"><img src="${ASSET_PATHS.vault}" alt="Archival envelopes and sage linen binder" referrerpolicy="no-referrer"></div>
         <div class="guide-copy"><strong>2. Encrypted Vault &amp; Templates</strong><small>Store PDFs, images, and guided legacy notes with AES-256-GCM encryption applied before anything reaches disk.</small></div>
       </article>
       <article class="guide-card">
-        <div class="guide-thumb"><img src="${ASSET_PATHS.legacy}" alt="Heirloom journal and fountain pen" referrerpolicy="no-referrer" onerror="this.style.display='none'"></div>
+        <div class="guide-thumb"><img src="${ASSET_PATHS.legacy}" alt="Heirloom journal and fountain pen" referrerpolicy="no-referrer"></div>
         <div class="guide-copy"><strong>3. Wishes &amp; Emergency Binder</strong><small>Maintain an encrypted checklist, advisor directory, and a redacted printable binder cover sheet for physical safekeeping.</small></div>
       </article>
       <article class="guide-card">
-        <div class="guide-thumb"><img src="${ASSET_PATHS.guardians}" alt="Two hands passing a sealed envelope" referrerpolicy="no-referrer" onerror="this.style.display='none'"></div>
+        <div class="guide-thumb"><img src="${ASSET_PATHS.guardians}" alt="Two hands passing a sealed envelope" referrerpolicy="no-referrer"></div>
         <div class="guide-copy"><strong>4. Circle of Trust Guardians</strong><small>Split your recovery key across three trusted people and track delivery confirmation for each individual share.</small></div>
       </article>
       <article class="guide-card">
-        <div class="guide-thumb"><img src="${ASSET_PATHS.recovery}" alt="Brass mechanical key beside linen ledger" referrerpolicy="no-referrer" onerror="this.style.display='none'"></div>
+        <div class="guide-thumb"><img src="${ASSET_PATHS.recovery}" alt="Brass mechanical key beside linen ledger" referrerpolicy="no-referrer"></div>
         <div class="guide-copy"><strong>5. 2-of-3 Recovery Ceremony</strong><small>Any two distinct shares reconstruct access locally alongside your encrypted JSON backup—no central server needed.</small></div>
       </article>
       <article class="guide-card">
-        <div class="guide-thumb"><img src="${ASSET_PATHS.safety}" alt="Brass compass and folded safety checklist" referrerpolicy="no-referrer" onerror="this.style.display='none'"></div>
+        <div class="guide-thumb"><img src="${ASSET_PATHS.safety}" alt="Brass compass and folded safety checklist" referrerpolicy="no-referrer"></div>
         <div class="guide-copy"><strong>6. Safety Checkup &amp; Integrity</strong><small>Verify encrypted record integrity, rotate your passphrase without breaking guardian shares, and schedule check-in reminders.</small></div>
       </article>
     </div>

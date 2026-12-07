@@ -33,6 +33,9 @@ import {
   summarizeStorageByCategory,
   inspectBackupSummary,
   SAMPLE_LEGACY_PACK,
+  buildOnboardingSteps,
+  generateCheckinIcs,
+  formatGuardianInviteMessage,
 } from './vault-insights.js';
 
 const DB_NAME = 'kithkeep-local-vault';
@@ -220,6 +223,10 @@ function extractShareToken(rawInput = '') {
   return match ? `KK1-${match[1].toLowerCase()}-${match[2].toLowerCase()}` : String(rawInput).trim();
 }
 
+function passWrap(targetId, inputHtml) {
+  return `<div class="pass-wrap">${inputHtml}<button type="button" class="pass-toggle" data-action="toggle-pass-vis" data-target="${targetId}" aria-label="Show passphrase" aria-pressed="false">Show</button></div>`;
+}
+
 function showSetup() {
   const isExisting = Boolean(localStorage.getItem(SETTINGS_KEY));
   const ownerName = authUser?.name || '';
@@ -227,7 +234,7 @@ function showSetup() {
     <div class="unlock-screen">
       <div class="welcome-shell">
         <div class="welcome-visual">
-          <img src="${ASSET_PATHS.hero}" alt="Warm sunlit botanical desk with linen keepsake folio and brass key" referrerpolicy="no-referrer" onerror="this.style.display='none'">
+          <img src="${ASSET_PATHS.hero}" alt="Warm sunlit botanical desk with linen keepsake folio and brass key" referrerpolicy="no-referrer">
           <div class="welcome-scrim">
             <div class="eyebrow" style="color:#dfece0">Client-side encrypted legacy vault</div>
             <h2>Prepare what your people may need, when they need it.</h2>
@@ -242,11 +249,11 @@ function showSetup() {
           ${isExisting ? `<div class="account-hint">${authUser ? `Signed in with Google as <strong>${escapeHtml(authUser.email)}</strong>.` : 'This is your local vault on this browser.'} The passphrase is what decrypts this vault.</div>` : ''}
           ${!isExisting ? `<label class="field-label" for="owner-name">Your name (optional)</label><input class="input" id="owner-name" maxlength="70" value="${escapeHtml(ownerName)}" placeholder="How should we address you?">` : ''}
           <label class="field-label" for="passphrase">${isExisting ? 'Vault passphrase' : 'Create a strong passphrase'}</label>
-          <input class="input" id="passphrase" type="password" minlength="12" autocomplete="${isExisting ? 'current-password' : 'new-password'}" required placeholder="At least 12 characters">
+          ${passWrap('passphrase', `<input class="input" id="passphrase" type="password" minlength="12" autocomplete="${isExisting ? 'current-password' : 'new-password'}" required placeholder="At least 12 characters">`)}
           ${!isExisting ? '<div id="passphrase-strength" class="strength-box"><div class="strength-bar"><span data-score="0"></span></div><small class="field-help">Use at least 12 characters—longer passphrases or multi-word phrases work best.</small></div>' : ''}
           <div id="confirm-wrap" ${isExisting ? 'hidden' : ''}>
             <label class="field-label" for="confirm-passphrase">Confirm passphrase</label>
-            <input class="input" id="confirm-passphrase" type="password" minlength="12" autocomplete="new-password" ${isExisting ? '' : 'required'} placeholder="Enter it once more">
+            ${passWrap('confirm-passphrase', `<input class="input" id="confirm-passphrase" type="password" minlength="12" autocomplete="new-password" ${isExisting ? '' : 'required'} placeholder="Enter it once more">`)}
           </div>
           <p id="unlock-error" class="field-help" role="alert" style="color:#a44c3c"></p>
           <button class="btn btn-primary" style="width:100%;margin-top:12px" type="submit">${isExisting ? 'Unlock my vault' : 'Create my private vault'} <span>→</span></button>
@@ -264,7 +271,7 @@ function showSignIn() {
     <div class="unlock-screen">
       <div class="welcome-shell">
         <div class="welcome-visual">
-          <img src="${ASSET_PATHS.hero}" alt="Warm sunlit botanical desk with linen keepsake folio and brass key" referrerpolicy="no-referrer" onerror="this.style.display='none'">
+          <img src="${ASSET_PATHS.hero}" alt="Warm sunlit botanical desk with linen keepsake folio and brass key" referrerpolicy="no-referrer">
           <div class="welcome-scrim">
             <div class="eyebrow" style="color:#dfece0">Zero-knowledge workspace</div>
             <h2>Calm organization for documents, wishes, and trusted guardians.</h2>
@@ -323,13 +330,21 @@ function overviewHtml() {
   const checkin = checkinState();
   const safety = buildSafetyChecklist(descriptor, guardians.length);
   const wishSummary = summarizeWishes(wishes);
+  const onboarding = buildOnboardingSteps({
+    itemCount: memoryItems.length,
+    wishCompleted: wishSummary.completed,
+    contactCount: contacts.length,
+    guardianCount: guardians.length,
+    hasBackup: Boolean(descriptor?.backupAt),
+  });
+  const pinnedItems = memoryItems.filter((item) => item.pinned).slice(0, 3);
   const next = new Date(checkin.deadline);
   const activity = memoryItems.slice(0, 3).map((item) => `
     <div class="activity-row">
       <div class="activity-icon">${renderCategoryEmblemSvg(item.category)}</div>
       <div>
         <strong>${escapeHtml(item.name)}</strong>
-        <small>${escapeHtml(item.category || 'File')} · ${formatBytes(item.size)}</small>
+        <small>${escapeHtml(item.category || 'File')} · ${formatBytes(item.size)}${item.pinned ? ' · Essential' : ''}</small>
       </div>
       <span class="activity-time tabular-nums">${formatDate(item.createdAt)}</span>
     </div>
@@ -349,6 +364,44 @@ function overviewHtml() {
     </button>
   `).join('');
 
+  const onboardingHtml = !onboarding.allDone ? `
+    <section class="panel onboarding-card">
+      <div class="panel-head">
+        <h3>Getting started checklist</h3>
+        <span class="field-help tabular-nums" style="margin:0">${onboarding.doneCount} of ${onboarding.total} completed</span>
+      </div>
+      <div class="onboarding-list">
+        ${onboarding.steps.map((step) => `
+          <div class="onboarding-step ${step.done ? 'is-done' : ''}">
+            <span class="onboarding-check" aria-hidden="true">${step.done ? '✓' : '·'}</span>
+            <span class="onboarding-label">${escapeHtml(step.label)}</span>
+            ${step.done ? '<span class="meta-inline">Done</span>' : `<button type="button" class="btn btn-secondary btn-compact" ${step.view ? `data-view="${step.view}"` : `data-action="${step.action}"`}>${escapeHtml(step.cta)}</button>`}
+          </div>
+        `).join('')}
+      </div>
+    </section>
+  ` : '';
+
+  const pinnedHtml = pinnedItems.length ? `
+    <section class="panel" style="margin-bottom:18px">
+      <div class="panel-head">
+        <h3>Pinned essential keepsakes</h3>
+        <button type="button" data-view="vault">Manage in vault →</button>
+      </div>
+      <div class="pinned-grid">
+        ${pinnedItems.map((item) => `
+          <button type="button" class="pinned-chip" data-action="preview" data-id="${escapeHtml(item.id)}">
+            <span class="activity-icon">${renderCategoryEmblemSvg(item.category)}</span>
+            <span class="pinned-copy">
+              <strong>${escapeHtml(item.name)}</strong>
+              <small>${escapeHtml(item.guidanceNote || `${item.category || 'File'} · ${formatBytes(item.size)}`)}</small>
+            </span>
+          </button>
+        `).join('')}
+      </div>
+    </section>
+  ` : '';
+
   const guardianWord = guardians.length === 1 ? 'guardian' : 'guardians';
 
   return `
@@ -360,7 +413,10 @@ function overviewHtml() {
     )}
     <section class="hero-card hero-editorial">
       <div class="hero-copy">
-        <div class="eyebrow">Vault ${escapeHtml(vaultIdentifier(descriptor))}</div>
+        <div class="hero-id-row">
+          <div class="eyebrow" style="margin:0">Vault ${escapeHtml(vaultIdentifier(descriptor))}</div>
+          <button type="button" class="btn-inline-link" data-action="copy-vault-id">Copy ID</button>
+        </div>
         <h2>Your people are worth planning for.</h2>
         <p>Keep essential files, encrypted wishes, and advisor contacts together—and establish a 2-of-3 guardian recovery plan.</p>
         <div class="hero-cta-row">
@@ -369,9 +425,12 @@ function overviewHtml() {
         </div>
       </div>
       <div class="hero-media">
-        <img src="${ASSET_PATHS.hero}" alt="Sunlit botanical study desk with cream archival folio and brass key" referrerpolicy="no-referrer" onerror="this.style.display='none'">
+        <img src="${ASSET_PATHS.hero}" alt="Sunlit botanical study desk with cream archival folio and brass key" referrerpolicy="no-referrer">
       </div>
     </section>
+
+    ${onboardingHtml}
+    ${pinnedHtml}
 
     <button type="button" class="safety-banner" data-view="safety">
       <span class="safety-banner-icon" aria-hidden="true">${safety.readyCount === safety.total ? '✓' : '!'}</span>
@@ -419,6 +478,7 @@ function overviewHtml() {
           <div class="checkin-buttons">
             <button class="btn btn-secondary" data-action="checkin">✓ &nbsp;I’m here — reset reminder</button>
             <button class="btn btn-quiet" data-action="configure-interval">Adjust interval</button>
+            <button class="btn btn-quiet" data-action="download-ics">Add reminder to calendar (.ics)</button>
           </div>
         </section>
         <section class="panel">
@@ -432,6 +492,8 @@ function overviewHtml() {
 
 function vaultHtml() {
   const sortItems = [...memoryItems].sort((a, b) => {
+    const pinDelta = (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0);
+    if (pinDelta !== 0) return pinDelta;
     if (currentSort === 'oldest') return new Date(a.createdAt) - new Date(b.createdAt);
     if (currentSort === 'name') return a.name.localeCompare(b.name);
     if (currentSort === 'largest') return b.size - a.size;
@@ -440,7 +502,7 @@ function vaultHtml() {
 
   const filtered = sortItems.filter((item) => {
     const matchesCat = currentCategory === 'All' || (item.category || 'File') === currentCategory;
-    const matchesQuery = `${item.name} ${item.category || ''}`.toLowerCase().includes(searchTerm.toLowerCase());
+    const matchesQuery = `${item.name} ${item.category || ''} ${item.guidanceNote || ''}`.toLowerCase().includes(searchTerm.toLowerCase());
     return matchesCat && matchesQuery;
   });
 
@@ -449,13 +511,17 @@ function vaultHtml() {
   `).join('');
 
   const cards = filtered.map((item) => `
-    <article class="file-card">
+    <article class="file-card ${item.pinned ? 'is-pinned' : ''}">
       <div class="file-card-top">
         <div class="file-icon">${renderCategoryEmblemSvg(item.category)}</div>
-        <button type="button" class="btn-icon-quiet" data-action="edit-meta" data-id="${item.id}" title="Edit title or category" aria-label="Edit ${escapeHtml(item.name)}">✎</button>
+        <div class="file-card-actions-top">
+          <button type="button" class="btn-icon-quiet pin-btn ${item.pinned ? 'is-active' : ''}" data-action="toggle-pin" data-id="${item.id}" aria-pressed="${item.pinned ? 'true' : 'false'}" title="${item.pinned ? 'Unpin essential keepsake' : 'Pin as essential keepsake'}" aria-label="${item.pinned ? 'Unpin' : 'Pin'} ${escapeHtml(item.name)}">${item.pinned ? '★' : '☆'}</button>
+          <button type="button" class="btn-icon-quiet" data-action="edit-meta" data-id="${item.id}" title="Edit title, category, or guidance note" aria-label="Edit ${escapeHtml(item.name)}">✎</button>
+        </div>
       </div>
       <div class="file-title" title="${escapeHtml(item.name)}">${escapeHtml(item.name)}</div>
-      <div class="file-meta tabular-nums">${escapeHtml(item.category || 'File')} · ${formatBytes(item.size)} · ${formatDate(item.createdAt)}</div>
+      <div class="file-meta tabular-nums">${item.pinned ? 'Essential · ' : ''}${escapeHtml(item.category || 'File')} · ${formatBytes(item.size)} · ${formatDate(item.createdAt)}</div>
+      ${item.guidanceNote ? `<p class="file-guidance">${escapeHtml(item.guidanceNote)}</p>` : ''}
       <div class="file-actions">
         <button type="button" class="btn btn-secondary" data-action="preview" data-id="${item.id}">${item.kind === 'note' ? 'Open & edit' : 'Preview'}</button>
         <button type="button" class="btn btn-secondary" data-action="download" data-id="${item.id}">Download</button>
@@ -485,7 +551,7 @@ function vaultHtml() {
     )}
     <section class="editorial-split">
       <div class="editorial-media">
-        <img src="${ASSET_PATHS.vault}" alt="Sage linen document portfolio with cream archival envelopes on pale travertine" referrerpolicy="no-referrer" onerror="this.style.display='none'">
+        <img src="${ASSET_PATHS.vault}" alt="Sage linen document portfolio with cream archival envelopes on pale travertine" referrerpolicy="no-referrer">
         <div class="media-fallback">Encrypted Vault</div>
       </div>
       <div class="editorial-body">
@@ -553,6 +619,8 @@ function guardiansHtml() {
       <p>Keep this share file separate from the others. Any two of the three shares reconstruct the vault key locally.</p>
       <div class="guardian-card-actions">
         <button type="button" class="btn btn-secondary btn-compact" data-action="download-share" data-id="${index}">↓ Share .txt</button>
+        <button type="button" class="btn btn-secondary btn-compact" data-action="copy-share" data-id="${index}">Copy code</button>
+        <button type="button" class="btn btn-secondary btn-compact" data-action="copy-invite" data-id="${index}">Copy invite</button>
         <button type="button" class="btn btn-secondary btn-compact" data-action="print-guardian-card" data-id="${index}">Print card</button>
         <button type="button" class="btn btn-quiet btn-compact" data-action="toggle-delivered" data-id="${index}">${guardian.delivered ? 'Mark pending' : 'Mark delivered'}</button>
       </div>
@@ -574,7 +642,7 @@ function guardiansHtml() {
     )}
     <section class="editorial-split">
       <div class="editorial-media">
-        <img src="${ASSET_PATHS.guardians}" alt="Two hands gently exchanging a wax-sealed cream linen envelope across an oak table" referrerpolicy="no-referrer" onerror="this.style.display='none'">
+        <img src="${ASSET_PATHS.guardians}" alt="Two hands gently exchanging a wax-sealed cream linen envelope across an oak table" referrerpolicy="no-referrer">
         <div class="media-fallback">Circle of Trust</div>
       </div>
       <div class="editorial-body">
@@ -602,7 +670,7 @@ function recoveryHtml() {
     ${header('A careful way back in.', 'Guardian recovery', 'Bring together any two distinct guardian shares to unlock an encrypted vault or backup.', '')}
     <section class="editorial-split">
       <div class="editorial-media">
-        <img src="${ASSET_PATHS.recovery}" alt="Brushed brass mechanical key beside embossed sage linen archive ledger" referrerpolicy="no-referrer" onerror="this.style.display='none'">
+        <img src="${ASSET_PATHS.recovery}" alt="Brushed brass mechanical key beside embossed sage linen archive ledger" referrerpolicy="no-referrer">
         <div class="media-fallback">Vault Recovery</div>
       </div>
       <div class="editorial-body">
@@ -615,11 +683,11 @@ function recoveryHtml() {
 
     <section class="panel recovery-card">
       <h2>Reconstruct vault access</h2>
-      <p>Paste two guardian share codes or upload the downloaded <code>.txt</code> share files. Kithkeep automatically extracts the share code from downloaded packets.</p>
+      <p>Paste two guardian share codes, drop <code>.txt</code> share files straight into either box, or select both files together.</p>
       <label class="field-label" for="share-one">Guardian share one</label>
-      <textarea class="textarea" id="share-one" placeholder="Paste the KK1-... code or full .txt share file contents"></textarea>
+      <textarea class="textarea recovery-drop" id="share-one" placeholder="Paste KK1-... code or drop a guardian .txt file here"></textarea>
       <label class="field-label" for="share-two">Guardian share two</label>
-      <textarea class="textarea" id="share-two" placeholder="Paste the second KK1-... code or full .txt share file contents"></textarea>
+      <textarea class="textarea recovery-drop" id="share-two" placeholder="Paste second KK1-... code or drop a guardian .txt file here"></textarea>
       <label class="field-label" for="share-files">Or select two downloaded share files</label>
       <input class="input" id="share-files" type="file" accept=".txt,text/plain" multiple>
       <div class="field-help">Select two distinct <code>kithkeep-guardian-*.txt</code> files. Everything stays in your browser.</div>
@@ -664,6 +732,7 @@ function render() {
     content.innerHTML = guardiansHtml();
   } else if (currentView === 'recovery') {
     content.innerHTML = recoveryHtml();
+    wireRecoveryDrop();
   } else if (currentView === 'safety') {
     const breakdown = summarizeStorageByCategory(memoryItems).categories.map((row) => ({
       ...row,
@@ -676,6 +745,30 @@ function render() {
     });
   } else {
     content.innerHTML = overviewHtml();
+  }
+}
+
+function wireRecoveryDrop() {
+  document.querySelectorAll('.recovery-drop').forEach((area) => {
+    area.addEventListener('dragover', (e) => { e.preventDefault(); area.classList.add('is-dragover'); });
+    area.addEventListener('dragleave', () => area.classList.remove('is-dragover'));
+    area.addEventListener('drop', async (e) => {
+      e.preventDefault();
+      area.classList.remove('is-dragover');
+      const file = e.dataTransfer?.files?.[0];
+      if (!file) return;
+      area.value = extractShareToken(await file.text());
+      toast(`Extracted share from ${file.name}.`);
+    });
+  });
+}
+
+async function copyToClipboard(text, successMsg) {
+  try {
+    await navigator.clipboard.writeText(text);
+    toast(successMsg);
+  } catch {
+    toast('Clipboard permission unavailable in this context.', 'error');
   }
 }
 
@@ -706,7 +799,7 @@ function showModal(title, description, inner, submitLabel, submitAction, { wide 
   closePreviewUrl();
   $('#modal-root').innerHTML = `
     <div class="modal-backdrop" data-action="close-modal">
-      <form class="modal ${wide ? 'modal-wide' : ''}" id="active-modal" onclick="event.stopPropagation()">
+      <form class="modal ${wide ? 'modal-wide' : ''}" id="active-modal">
         <div class="modal-head">
           <h2>${title}</h2>
           <button class="modal-close" type="button" data-action="close-modal" aria-label="Close">×</button>
@@ -727,7 +820,7 @@ function showConfirmModal(title, message, confirmLabel, onConfirm, danger = fals
   closePreviewUrl();
   $('#modal-root').innerHTML = `
     <div class="modal-backdrop" data-action="close-modal">
-      <div class="modal" id="confirm-modal" role="alertdialog" aria-modal="true" onclick="event.stopPropagation()">
+      <div class="modal" id="confirm-modal" role="alertdialog" aria-modal="true">
         <div class="modal-head">
           <h2>${escapeHtml(title)}</h2>
           <button class="modal-close" type="button" data-action="close-modal" aria-label="Close">×</button>
@@ -790,7 +883,7 @@ async function setupGuardianModal() {
     `
       <div class="notice notice-blue">Any two of the three shares reconstruct your vault key. Deliver each share privately via separate channels.</div>
       <label class="field-label" for="guardian-passphrase">Confirm your vault passphrase</label>
-      <input class="input" id="guardian-passphrase" type="password" required autocomplete="current-password" placeholder="Enter your vault passphrase">
+      ${passWrap('guardian-passphrase', '<input class="input" id="guardian-passphrase" type="password" required autocomplete="current-password" placeholder="Enter your vault passphrase">')}
       <div class="guardian-manage">
         ${[0, 1, 2].map((i) => `
           <div class="card">
@@ -914,13 +1007,15 @@ async function previewItem(id) {
       return;
     }
 
+    const guidanceNoteHtml = item.guidanceNote ? `<div class="notice notice-blue" style="margin-bottom:12px"><strong>Guidance note:</strong> ${escapeHtml(item.guidanceNote)}</div>` : '';
+
     if (item.mime?.startsWith('image/')) {
       const blob = new Blob([bytes], { type: item.mime });
       previewObjectUrl = URL.createObjectURL(blob);
       showModal(
         escapeHtml(item.name),
         `${escapeHtml(item.category || 'Image')} · ${formatBytes(item.size)} · Decrypted in memory only`,
-        `<div class="preview-stage"><img src="${previewObjectUrl}" alt="${escapeHtml(item.name)}" referrerpolicy="no-referrer"></div><div style="margin-top:12px"><button type="button" class="btn btn-secondary" data-action="download" data-id="${escapeHtml(item.id)}">Download file</button></div>`,
+        `${guidanceNoteHtml}<div class="preview-stage"><img src="${previewObjectUrl}" alt="${escapeHtml(item.name)}" referrerpolicy="no-referrer"></div><div style="margin-top:12px"><button type="button" class="btn btn-secondary" data-action="download" data-id="${escapeHtml(item.id)}">Download file</button></div>`,
         '',
         '',
         { wide: true }
@@ -934,7 +1029,7 @@ async function previewItem(id) {
       showModal(
         escapeHtml(item.name),
         `PDF · ${formatBytes(item.size)} · Decrypted in memory only`,
-        `<iframe class="pdf-preview" src="${previewObjectUrl}" title="${escapeHtml(item.name)}"></iframe><div style="margin-top:12px"><button type="button" class="btn btn-secondary" data-action="download" data-id="${escapeHtml(item.id)}">Download PDF</button></div>`,
+        `${guidanceNoteHtml}<iframe class="pdf-preview" src="${previewObjectUrl}" title="${escapeHtml(item.name)}"></iframe><div style="margin-top:12px"><button type="button" class="btn btn-secondary" data-action="download" data-id="${escapeHtml(item.id)}">Download PDF</button></div>`,
         '',
         '',
         { wide: true }
@@ -947,7 +1042,7 @@ async function previewItem(id) {
       showModal(
         escapeHtml(item.name),
         `${escapeHtml(item.category || 'File')} · ${formatBytes(item.size)} · Decrypted preview`,
-        `<pre class="text-preview">${escapeHtml(text.slice(0, 30000))}</pre><div style="margin-top:12px"><button type="button" class="btn btn-secondary" data-action="download" data-id="${escapeHtml(item.id)}">Download file</button></div>`,
+        `${guidanceNoteHtml}<pre class="text-preview">${escapeHtml(text.slice(0, 30000))}</pre><div style="margin-top:12px"><button type="button" class="btn btn-secondary" data-action="download" data-id="${escapeHtml(item.id)}">Download file</button></div>`,
         '',
         '',
         { wide: true }
@@ -967,13 +1062,19 @@ function editMetaModal(id) {
   const catOptions = CATEGORIES.filter((c) => c !== 'All').map((cat) => `<option value="${escapeHtml(cat)}" ${item.category === cat ? 'selected' : ''}>${escapeHtml(cat)}</option>`).join('');
   showModal(
     'Edit keepsake details',
-    'Rename this item or assign it to a legacy category. Metadata is re-encrypted locally.',
+    'Rename this item, assign a category, or attach a short encrypted note explaining why it matters.',
     `
       <input type="hidden" id="meta-item-id" value="${escapeHtml(item.id)}">
       <label class="field-label" for="meta-item-name">Title</label>
       <input class="input" id="meta-item-name" maxlength="120" required value="${escapeHtml(item.name)}">
       <label class="field-label" for="meta-item-category">Category</label>
       <select class="input" id="meta-item-category">${catOptions}</select>
+      <label class="field-label" for="meta-item-guidance">Family guidance note (encrypted, optional)</label>
+      <textarea class="textarea" id="meta-item-guidance" maxlength="400" placeholder="e.g., Original signed copy is in the blue study binder">${escapeHtml(item.guidanceNote || '')}</textarea>
+      <label class="check-row" style="margin-top:12px">
+        <input type="checkbox" id="meta-item-pinned" ${item.pinned ? 'checked' : ''}>
+        <span>Pin as essential keepsake on Overview</span>
+      </label>
     `,
     'Save details',
     'save-meta'
@@ -1032,7 +1133,7 @@ async function updateNote() {
     const bytes = new TextEncoder().encode(JSON.stringify({ content }));
     const size = new TextEncoder().encode(content).byteLength;
     const encrypted = await encryptBytes(bytes, vaultKey);
-    const metadata = await encryptText(JSON.stringify({ name, size, mime: 'text/plain', kind: 'note', category, createdAt: item.createdAt }), vaultKey);
+    const metadata = await encryptText(JSON.stringify({ name, size, mime: 'text/plain', kind: 'note', category, pinned: Boolean(item.pinned), guidanceNote: item.guidanceNote || '', createdAt: item.createdAt }), vaultKey);
     await dbPut({ id: item.id, iv: encrypted.iv, ciphertext: encrypted.ciphertext, metadata });
     markBackupStale();
     await recordAudit('Encrypted note updated', name);
@@ -1282,9 +1383,9 @@ async function recover(testOnly) {
       'You recovered access with your guardian shares. Create a new passphrase so this vault can be unlocked normally again.',
       `
         <label class="field-label" for="recovery-new-pass">New passphrase</label>
-        <input class="input" id="recovery-new-pass" type="password" minlength="12" required placeholder="At least 12 characters">
+        ${passWrap('recovery-new-pass', '<input class="input" id="recovery-new-pass" type="password" minlength="12" required placeholder="At least 12 characters">')}
         <label class="field-label" for="recovery-confirm-pass">Confirm new passphrase</label>
-        <input class="input" id="recovery-confirm-pass" type="password" minlength="12" required placeholder="Enter it once more">
+        ${passWrap('recovery-confirm-pass', '<input class="input" id="recovery-confirm-pass" type="password" minlength="12" required placeholder="Enter it once more">')}
         <p id="recovery-reset-error" class="field-help" role="alert" style="color:#a44c3c"></p>
       `,
       'Save new passphrase',
@@ -1356,8 +1457,10 @@ const actions = {
     if (!item) return;
     const name = $('#meta-item-name').value.trim();
     const category = $('#meta-item-category').value;
+    const guidanceNote = $('#meta-item-guidance')?.value.trim() || '';
+    const pinned = Boolean($('#meta-item-pinned')?.checked);
     if (!name) { toast('Title cannot be empty.', 'error'); return; }
-    const metadata = await encryptText(JSON.stringify({ name, size: item.size, mime: item.mime, kind: item.kind, category, createdAt: item.createdAt }), vaultKey);
+    const metadata = await encryptText(JSON.stringify({ name, size: item.size, mime: item.mime, kind: item.kind, category, pinned, guidanceNote, createdAt: item.createdAt }), vaultKey);
     await dbPut({ id: item.id, iv: item.iv, ciphertext: item.ciphertext, metadata });
     markBackupStale();
     await recordAudit('Item details updated', `${name} (${category})`);
@@ -1365,6 +1468,27 @@ const actions = {
     closeModal();
     render();
     toast('Keepsake details updated.');
+  },
+  'toggle-pin': async (el) => {
+    const item = memoryItems.find((entry) => entry.id === el.dataset.id);
+    if (!item) return;
+    const nextPinned = !item.pinned;
+    const metadata = await encryptText(JSON.stringify({
+      name: item.name,
+      size: item.size,
+      mime: item.mime,
+      kind: item.kind,
+      category: item.category || 'File',
+      pinned: nextPinned,
+      guidanceNote: item.guidanceNote || '',
+      createdAt: item.createdAt,
+    }), vaultKey);
+    await dbPut({ id: item.id, iv: item.iv, ciphertext: item.ciphertext, metadata });
+    markBackupStale();
+    await recordAudit(nextPinned ? 'Keepsake pinned' : 'Keepsake unpinned', item.name);
+    await hydrateEncryptedState();
+    render();
+    toast(nextPinned ? `Pinned “${item.name}” to Overview.` : `Unpinned “${item.name}”.`);
   },
   download: async (el) => downloadItem(el.dataset.id),
   delete: (el) => {
@@ -1480,12 +1604,12 @@ const actions = {
       'Re-wrap your vault key with a new passphrase. Existing encrypted files and guardian shares remain valid.',
       `
         <label class="field-label" for="cp-current">Current passphrase</label>
-        <input class="input" id="cp-current" type="password" required autocomplete="current-password" placeholder="Enter current passphrase">
+        ${passWrap('cp-current', '<input class="input" id="cp-current" type="password" required autocomplete="current-password" placeholder="Enter current passphrase">')}
         <label class="field-label" for="cp-next">New passphrase</label>
-        <input class="input" id="cp-next" type="password" minlength="12" required autocomplete="new-password" placeholder="At least 12 characters">
+        ${passWrap('cp-next', '<input class="input" id="cp-next" type="password" minlength="12" required autocomplete="new-password" placeholder="At least 12 characters">')}
         <div id="cp-strength" class="strength-box"><div class="strength-bar"><span data-score="0"></span></div><small class="field-help">Use at least 12 characters.</small></div>
         <label class="field-label" for="cp-confirm">Confirm new passphrase</label>
-        <input class="input" id="cp-confirm" type="password" minlength="12" required autocomplete="new-password" placeholder="Enter it once more">
+        ${passWrap('cp-confirm', '<input class="input" id="cp-confirm" type="password" minlength="12" required autocomplete="new-password" placeholder="Enter it once more">')}
         <p id="cp-error" class="field-help" role="alert" style="color:#a44c3c"></p>
       `,
       'Update passphrase',
@@ -1498,7 +1622,16 @@ const actions = {
         const bytes = new TextEncoder().encode(JSON.stringify({ content: note.content }));
         const size = new TextEncoder().encode(note.content).byteLength;
         const encrypted = await encryptBytes(bytes, vaultKey);
-        const metadata = await encryptText(JSON.stringify({ name: note.title, size, mime: 'text/plain', kind: 'note', category: note.category, createdAt: new Date().toISOString() }), vaultKey);
+        const metadata = await encryptText(JSON.stringify({
+          name: note.title,
+          size,
+          mime: 'text/plain',
+          kind: 'note',
+          category: note.category,
+          pinned: Boolean(note.pinned),
+          guidanceNote: note.pinned ? 'Start with this welcome orientation letter.' : '',
+          createdAt: new Date().toISOString(),
+        }), vaultKey);
         await dbPut({ id: crypto.randomUUID(), iv: encrypted.iv, ciphertext: encrypted.ciphertext, metadata });
       }
       const nextContacts = contacts.length ? contacts : [...SAMPLE_LEGACY_PACK.contacts];
@@ -1633,9 +1766,52 @@ const actions = {
       error.textContent = exception.message || 'Could not update your passphrase.';
     }
   },
+  'toggle-pass-vis': (el) => {
+    const input = document.getElementById(el.dataset.target);
+    if (!input) return;
+    const show = input.type === 'password';
+    input.type = show ? 'text' : 'password';
+    el.textContent = show ? 'Hide' : 'Show';
+    el.setAttribute('aria-pressed', show ? 'true' : 'false');
+    el.setAttribute('aria-label', show ? 'Hide passphrase' : 'Show passphrase');
+  },
+  'copy-vault-id': async () => {
+    const id = vaultIdentifier(descriptor);
+    await copyToClipboard(id, `Copied Vault ID ${id}.`);
+  },
+  'download-ics': () => {
+    const ics = generateCheckinIcs(descriptor, ownerDisplayName);
+    downloadText('kithkeep-checkin-reminder.ics', ics, 'text/calendar');
+    toast('Calendar check-in reminder downloaded.');
+  },
+  'copy-share': async (el) => {
+    const g = guardians[Number(el.dataset.id)];
+    if (!g?.share) return;
+    await copyToClipboard(g.share, `Copied ${g.name}'s recovery share code.`);
+  },
+  'copy-invite': async (el) => {
+    const g = guardians[Number(el.dataset.id)];
+    if (!g) return;
+    const message = formatGuardianInviteMessage(g.name, ownerDisplayName, vaultIdentifier(descriptor));
+    await copyToClipboard(message, `Copied polite invite message for ${g.name}.`);
+  },
   'close-modal': closeModal,
   'export-backup': exportBackup,
 };
+
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && ($('#active-modal') || $('#confirm-modal'))) {
+    closeModal();
+    return;
+  }
+  if (event.key === '/' && currentView === 'vault' && !$('#active-modal') && !$('#confirm-modal')) {
+    const tag = event.target?.tagName;
+    if (!['INPUT', 'TEXTAREA', 'SELECT'].includes(tag)) {
+      event.preventDefault();
+      $('#file-search')?.focus();
+    }
+  }
+});
 
 document.addEventListener('click', async (event) => {
   const viewButton = event.target.closest('[data-view]');
@@ -1643,6 +1819,9 @@ document.addEventListener('click', async (event) => {
   const actionButton = event.target.closest('[data-action]');
   if (actionButton) {
     const name = actionButton.dataset.action;
+    if (name === 'close-modal' && actionButton.classList.contains('modal-backdrop') && event.target !== actionButton) {
+      return;
+    }
     if (actions[name]) {
       try { await actions[name](actionButton); }
       catch (error) { toast(error.message || 'Something went wrong.', 'error'); }
@@ -1651,7 +1830,7 @@ document.addEventListener('click', async (event) => {
   }
   if (event.target.id === 'backup-button') await exportBackup();
   if (event.target.id === 'restore-button') $('#restore-input').click();
-  if (event.target.id === 'lock-button') lock();
+  if (event.target.id === 'lock-button' || event.target.id === 'mobile-lock-button') lock();
   if (event.target.id === 'guide-button') await actions['open-guide']();
   if (event.target.id === 'google-signout' && authUser) {
     try {

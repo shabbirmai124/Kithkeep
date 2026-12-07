@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { buildSafetyChecklist, renderSafetyPage } from '../safety.js';
 import { isIdleExpired, installIdleLock } from '../session-lock.js';
 import { LEGACY_TEMPLATES, summarizeWishes, appendAuditEntry, renderLegacyPlanPage, renderFieldGuideHtml, renderShamirDiagramSvg } from '../legacy.js';
-import { evaluatePassphraseStrength, summarizeStorageByCategory, inspectBackupSummary, SAMPLE_LEGACY_PACK } from '../vault-insights.js';
+import { evaluatePassphraseStrength, summarizeStorageByCategory, inspectBackupSummary, SAMPLE_LEGACY_PACK, buildOnboardingSteps, generateCheckinIcs, formatGuardianInviteMessage } from '../vault-insights.js';
 
 const baseVault = {
   heartbeatDays: 30,
@@ -93,4 +93,17 @@ test('vault insights evaluate passphrase strength, storage summary, and backup i
   assert.equal(inspected.hasGuardians, true);
   assert.equal(inspected.saltPrefix, 'KK-ABCD-EF12');
   assert.equal(SAMPLE_LEGACY_PACK.notes.length, 2);
+
+  const onboarding = buildOnboardingSteps({ itemCount: 1, wishCompleted: 0, contactCount: 1, guardianCount: 0, hasBackup: false });
+  assert.equal(onboarding.doneCount, 2);
+  assert.equal(onboarding.allDone, false);
+
+  const ics = generateCheckinIcs({ checkInAt: '2026-12-01T00:00:00.000Z', heartbeatDays: 30 }, 'Maya');
+  assert.match(ics, /BEGIN:VCALENDAR/);
+  assert.match(ics, /DTSTART;VALUE=DATE:20261231/);
+  assert.match(ics, /Reminder for Maya/);
+
+  const invite = formatGuardianInviteMessage('Sam', 'Maya', 'KK-1111-2222');
+  assert.match(invite, /Hi Sam/);
+  assert.match(invite, /KK-1111-2222/);
 });

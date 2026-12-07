@@ -579,12 +579,13 @@ button, input, select, textarea { font: inherit; }
 .welcome-scrim {
   position: absolute;
   inset: auto 0 0 0;
-  padding: 28px;
-  background: linear-gradient(to top, rgba(16, 29, 22, .9), rgba(16, 29, 22, .45), transparent);
+  padding: 56px 28px 28px;
+  background: linear-gradient(to top, rgba(16, 29, 22, .94) 52%, rgba(16, 29, 22, .64) 82%, transparent);
   color: #fff;
 }
 .welcome-scrim h2 { font: 700 21px/1.28 Manrope, system-ui, sans-serif; margin: 0 0 8px; }
 .welcome-scrim p { font-size: 13px; color: #e2ece3; margin: 0; line-height: 1.55; }
+.mobile-lock-btn { display: none; }
 
 .unlock-card { padding: 32px; display: flex; flex-direction: column; justify-content: center; }
 .unlock-card .brand { margin: 0 0 20px; padding: 0; }
@@ -647,6 +648,92 @@ button, input, select, textarea { font: inherit; }
 .toast.error { background: #8c4035; }
 @keyframes toastIn { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: none; } }
 
+.pass-wrap { position: relative; display: flex; align-items: center; }
+.pass-wrap .input { padding-right: 64px; }
+.pass-toggle {
+  position: absolute;
+  right: 6px;
+  border: 0;
+  background: #f1f4ef;
+  color: #384a3e;
+  border-radius: 6px;
+  min-height: 28px;
+  padding: 4px 10px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.pass-toggle:hover { background: #e3ebe1; }
+
+.hero-id-row { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+.btn-inline-link {
+  border: 0;
+  background: transparent;
+  padding: 2px 6px;
+  border-radius: 5px;
+  color: var(--green-dark);
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.btn-inline-link:hover { background: rgba(35, 108, 87, .1); }
+
+.onboarding-card { margin-bottom: 18px; }
+.onboarding-list { display: grid; gap: 8px; }
+.onboarding-step {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border: 1px solid #edf0eb;
+  border-radius: 9px;
+  background: #fbfcfa;
+}
+.onboarding-step.is-done { background: #f3f7f2; border-color: #dce6da; }
+.onboarding-check {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  font-weight: 700;
+  background: #e9eee7;
+  color: #556459;
+  flex-shrink: 0;
+}
+.onboarding-step.is-done .onboarding-check { background: var(--green); color: #fff; }
+.onboarding-label { font-size: 13px; color: #24332a; flex: 1; }
+.onboarding-step.is-done .onboarding-label { color: var(--muted); }
+
+.pinned-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.pinned-chip {
+  border: 1px solid #d9e4d7;
+  background: #f8fbf7;
+  border-radius: 10px;
+  padding: 12px;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  text-align: left;
+  cursor: pointer;
+  min-width: 0;
+  transition: border-color .15s ease, background-color .15s ease;
+}
+.pinned-chip:hover { border-color: var(--green); background: #eff6ef; }
+.pinned-copy { min-width: 0; }
+.pinned-copy strong { display: block; font-size: 13px; color: #202f26; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pinned-copy small { display: block; font-size: 11px; color: var(--muted); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.file-card.is-pinned { border-color: #c5d7c4; background: #fcfefd; }
+.file-card-actions-top { display: flex; align-items: center; gap: 4px; }
+.pin-btn.is-active { color: #9c7222; background: #fbf4e2; }
+.file-guidance { font-size: 12px; color: #435448; background: #f5f7f3; border-radius: 7px; padding: 7px 9px; margin: 10px 0 0; line-height: 1.45; }
+
+.check-row { display: flex; align-items: center; gap: 9px; font-size: 13px; color: #26352c; cursor: pointer; }
+.check-row input { width: 16px; height: 16px; accent-color: var(--green); }
+.textarea.is-dragover { border-color: var(--green); background: #eef5ee; }
+
 #print-root { display: none; }
 
 @media (prefers-reduced-motion: reduce) {
@@ -670,7 +757,7 @@ button, input, select, textarea { font: inherit; }
   .topbar { padding: 0 26px; }
   .footer { margin: 0 26px; }
   .hero-editorial, .editorial-split { grid-template-columns: 1fr; }
-  .vault-grid, .contacts-grid, .guardian-grid, .templates-grid, .guide-grid, .guardian-manage { grid-template-columns: repeat(2, 1fr); }
+  .vault-grid, .contacts-grid, .guardian-grid, .templates-grid, .guide-grid, .guardian-manage, .pinned-grid { grid-template-columns: repeat(2, 1fr); }
   .security-grid { grid-template-columns: 1fr; }
 }
 
@@ -682,16 +769,21 @@ button, input, select, textarea { font: inherit; }
   .nav-item { white-space: nowrap; width: auto; min-height: 44px; padding: 9px 12px; font-size: 12px; }
   .nav-count { display: none; }
   .main-area { margin: 0; }
-  .topbar { height: 54px; padding: 0 16px; }
+  .topbar { height: 54px; padding: 0 14px; gap: 8px; }
+  .breadcrumb { font-size: 12px; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .top-actions { gap: 4px; }
+  .top-actions .btn-compact { padding: 6px 8px; font-size: 12px; }
   .content { padding: 22px 16px 32px; }
   .footer { margin: 0 16px; font-size: 11px; flex-direction: column; gap: 4px; }
   .page-heading { flex-wrap: wrap; }
   .heading-actions { width: 100%; justify-content: flex-start; }
   .heading-actions .btn { flex: 1; min-height: 44px; }
-  .stats-grid, .lower-grid, .vault-grid, .guardian-grid, .contacts-grid, .templates-grid, .guide-grid, .guardian-manage, .template-chips, .form-row, .binder-grid, .welcome-shell { grid-template-columns: 1fr; }
+  .stats-grid, .lower-grid, .vault-grid, .guardian-grid, .contacts-grid, .templates-grid, .guide-grid, .guardian-manage, .template-chips, .form-row, .binder-grid, .welcome-shell, .pinned-grid { grid-template-columns: 1fr; }
   .welcome-visual { min-height: 200px; }
   .vault-toolbar { flex-direction: column; align-items: stretch; }
   .search-form { width: 100%; }
   .auto-lock-panel { flex-direction: column; align-items: stretch; }
+  .mobile-lock-btn { display: inline-flex; }
   .btn { min-height: 44px; }
+  .btn-icon-quiet, .wish-toggle, .modal-close, .icon-button { min-width: 44px; min-height: 44px; }
 }

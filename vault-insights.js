@@ -57,11 +57,13 @@ export const SAMPLE_LEGACY_PACK = {
     {
       title: 'Welcome letter for my family',
       category: 'Personal note',
+      pinned: true,
       content: 'Dear family,\n\nThis sample note demonstrates how encrypted letters appear inside Kithkeep. Everything here is encrypted locally in your browser before saving.\n\n1. Use the Emergency Binder cover sheet for physical orientation.\n2. Keep guardian shares stored separately.\n',
     },
     {
       title: 'Sample financial & policy reference',
       category: 'Financial & Legal',
+      pinned: false,
       content: 'Institution: Example Community Credit Union (Checking & Savings)\nLife Insurance: Policy #EX-90421 (Annual statement in home filing cabinet)\nAttorney: Sample & Associates Estate Law\n',
     },
   ],
@@ -70,3 +72,42 @@ export const SAMPLE_LEGACY_PACK = {
     { name: 'Marcus Thorne, Esq.', role: 'Estate Attorney', phone: '+1 (555) 019-4410', email: 'mthorne@example-law.org', notes: 'Original signed will kept in firm vault.' },
   ],
 };
+
+export function buildOnboardingSteps({ itemCount = 0, wishCompleted = 0, contactCount = 0, guardianCount = 0, hasBackup = false }) {
+  const steps = [
+    { id: 'vault', label: 'Save your first document or encrypted note', done: itemCount > 0, view: 'vault', cta: 'Open vault' },
+    { id: 'legacy', label: 'Document a wish or add an emergency contact', done: wishCompleted > 0 || contactCount > 0, view: 'legacy', cta: 'Legacy plan' },
+    { id: 'guardians', label: 'Set up 3 trusted recovery guardians', done: guardianCount === 3, view: 'guardians', cta: 'Set up guardians' },
+    { id: 'backup', label: 'Export your first encrypted JSON backup', done: Boolean(hasBackup), action: 'export-backup', cta: 'Export backup' },
+  ];
+  const doneCount = steps.filter((s) => s.done).length;
+  return { steps, doneCount, total: steps.length, allDone: doneCount === steps.length };
+}
+
+export function generateCheckinIcs(descriptor, ownerName = 'Vault Owner') {
+  const baseMs = Date.parse(descriptor?.checkInAt || '') || Date.now();
+  const days = Number(descriptor?.heartbeatDays) || 30;
+  const due = new Date(baseMs + days * 86_400_000);
+  const ymd = due.toISOString().slice(0, 10).replace(/-/g, '');
+  const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
+  const nextDue = new Date(due.getTime() + 86_400_000).toISOString().slice(0, 10).replace(/-/g, '');
+  const cleanOwner = String(ownerName || 'Vault Owner').replace(/[\r\n]/g, ' ');
+  return [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//Kithkeep//Local Legacy Vault//EN',
+    'BEGIN:VEVENT',
+    `UID:kithkeep-checkin-${ymd}@local`,
+    `DTSTAMP:${stamp}`,
+    `DTSTART;VALUE=DATE:${ymd}`,
+    `DTEND;VALUE=DATE:${nextDue}`,
+    'SUMMARY:Kithkeep Vault Check-In & Backup Review',
+    `DESCRIPTION:Reminder for ${cleanOwner} to unlock Kithkeep, verify emergency contacts, and export a fresh encrypted backup.`,
+    'END:VEVENT',
+    'END:VCALENDAR',
+  ].join('\r\n');
+}
+
+export function formatGuardianInviteMessage(guardianName, ownerName = 'I', vaultId = 'KK-0000-0000') {
+  return `Hi ${guardianName},\n\nI’m organizing my digital legacy plan using Kithkeep (Vault ID: ${vaultId}) and would like to name you as one of three trusted guardians. Each guardian holds one separate recovery file—none of the three files can open anything alone, and any two together can help my family unlock a backup if ever needed.\n\nWhen I share your file privately, please store it somewhere safe and separate from the other guardians. Thank you for being part of my circle of trust.\n\n— ${ownerName}`;
+}
